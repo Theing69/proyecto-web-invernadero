@@ -1,0 +1,14 @@
+// src/types/auth.types.ts
+export type UserRole = 'admin' | 'operador';
+
+export type ActiveScreen = 'DASHBOARD' | 'SETTINGS';
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string;
+  updated_at?: string;
+}

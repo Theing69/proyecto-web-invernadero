@@ -6,6 +6,7 @@ import { useGreenhouseStore } from './store/useGreenhouseStore';
 import { PALETTES } from './theme/palette';
 import { LoginScreen } from './screens/LoginScreen';
 import { DashboardScreen } from './screens/DashboardScreen';
+import { MapScreen } from './screens/MapScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { HamburgerMenu } from './components/HamburgerMenu';
 
@@ -49,7 +50,9 @@ export default function App() {
       className="min-h-screen w-full transition-colors duration-200"
       style={{ backgroundColor: colors.background, color: colors.textPrimary }}
     >
-      {activeScreen === 'DASHBOARD' ? <DashboardScreen /> : <SettingsScreen />}
+      {activeScreen === 'DASHBOARD' && <DashboardScreen />}
+      {activeScreen === 'MAP' && <MapScreen />}
+      {activeScreen === 'SETTINGS' && <SettingsScreen />}
       <HamburgerMenu />
     </div>
   );

@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   UserCheck,
   LayoutDashboard,
+  MapPin,
   Settings,
   LogOut,
 } from 'lucide-react';
@@ -196,6 +197,39 @@ export const HamburgerMenu: React.FC = () => {
                 }}
               >
                 Panel de Monitoreo
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="min-h-12 flex items-center px-3.5 py-3 rounded-xl border gap-3 text-left transition-opacity hover:opacity-85"
+              style={{
+                backgroundColor:
+                  activeScreen === 'MAP' ? `${colors.primary}18` : 'transparent',
+                borderColor:
+                  activeScreen === 'MAP' ? `${colors.primary}55` : 'transparent',
+              }}
+              onClick={() => handleNavigate('MAP')}
+              aria-current={activeScreen === 'MAP' ? 'page' : undefined}
+              aria-label="Ir a la Ubicación del Invernadero en el Mapa"
+            >
+              <MapPin
+                size={21}
+                color={
+                  activeScreen === 'MAP' ? colors.primary : colors.textSecondary
+                }
+              />
+              <span
+                className="text-[15px]"
+                style={{
+                  color:
+                    activeScreen === 'MAP'
+                      ? colors.textPrimary
+                      : colors.textSecondary,
+                  fontWeight: activeScreen === 'MAP' ? 700 : 500,
+                }}
+              >
+                Ubicación del Invernadero
               </span>
             </button>
 

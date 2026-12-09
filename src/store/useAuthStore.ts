@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { ActiveScreen, UserProfile } from '../types/auth.types';
+import { logAction } from '../services/auditService';
 import {
   acquireSessionLock,
   clearStoredSessionToken,
@@ -323,6 +324,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         });
 
         startSessionGuard(data.user.id, lockResult.sessionToken);
+        logAction('LOGIN');
         return true;
       } finally {
         isVerifyingLogin = false;
@@ -333,6 +335,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
       const { session, sessionToken } = get();
       set({ isLoadingAuth: true, isMenuOpen: false });
       stopSessionGuard();
+
+      // Se registra antes de cerrar la sesión (después ya no hay usuario autenticado)
+      if (session?.user?.id) {
+        await supabase.rpc('log_action', { p_action: 'LOGOUT', p_details: {}, p_source: 'web' });
+      }
 
       if (session?.user?.id) {
         await releaseSessionLock(session.user.id, sessionToken);

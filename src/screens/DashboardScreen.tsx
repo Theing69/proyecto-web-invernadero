@@ -1,12 +1,11 @@
 // src/screens/DashboardScreen.tsx
 import React from 'react';
-import { Menu, Sun, Moon, Thermometer, Droplets } from 'lucide-react';
+import { Menu, Sun, Moon, Thermometer, Droplets, AlertCircle, X } from 'lucide-react';
 import { useGreenhouseStore } from '../store/useGreenhouseStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { PALETTES } from '../theme/palette';
 import { TelemetryChart } from '../components/TelemetryChart';
 import { ControlPanel } from '../components/ControlPanel';
-import { useMqttGreenhouse } from '../hooks/useMqttGreenhouse';
 
 export const DashboardScreen: React.FC = () => {
   const {
@@ -16,21 +15,26 @@ export const DashboardScreen: React.FC = () => {
     autoEnabled,
     pumpActive,
     ambientTemp,
+    ambientHumidity,
+    dhtOk,
+    brokerConnected,
+    brokerError,
+    commandError,
+    firmwareVersion,
     wings,
     history,
     toggleTheme,
+    clearCommandError,
     setOperationMode,
     toggleAutoEnabled,
     togglePump,
     activateValveWithTimer,
-    resetWingTimer,
     deactivateValve,
+    updateWingThresholds,
+    clearWingFault,
   } = useGreenhouseStore();
 
   const { setMenuOpen } = useAuthStore();
-
-  // Conexión MQTT en tiempo real con el ESP32-S3
-  useMqttGreenhouse();
 
   const colors = PALETTES[theme];
 
@@ -73,6 +77,8 @@ export const DashboardScreen: React.FC = () => {
               aria-label={
                 isConnected
                   ? 'Estado del sistema: ESP32 en línea y MQTT activo'
+                  : brokerConnected
+                  ? 'Estado del sistema: servidor conectado, ESP32 fuera de línea'
                   : 'Estado del sistema: Sin conexión'
               }
             >
@@ -86,7 +92,11 @@ export const DashboardScreen: React.FC = () => {
                 className="text-[13px] leading-[18px]"
                 style={{ color: colors.textSecondary }}
               >
-                {isConnected ? 'ESP32 Online · Telemetría MQTT' : 'Sin conexión'}
+                {isConnected
+                  ? `ESP32 Online · Telemetría MQTT${firmwareVersion ? ` · fw ${firmwareVersion}` : ''}`
+                  : brokerConnected
+                  ? 'Servidor conectado · ESP32 fuera de línea'
+                  : brokerError || 'Sin conexión'}
               </span>
             </div>
           </div>
@@ -127,9 +137,11 @@ export const DashboardScreen: React.FC = () => {
             backgroundColor: colors.surface,
             borderColor: colors.border,
           }}
-          aria-label={`Temperatura ambiental: ${ambientTemp.toFixed(
-            1
-          )} grados centígrados`}
+          aria-label={
+            ambientTemp === null
+              ? 'Temperatura ambiental sin lectura'
+              : `Temperatura ambiental: ${ambientTemp.toFixed(1)} grados centígrados`
+          }
         >
           <div className="flex items-center justify-between">
             <span
@@ -144,7 +156,7 @@ export const DashboardScreen: React.FC = () => {
             className="text-[26px] font-bold mt-2 m-0 tabular-nums"
             style={{ color: colors.textPrimary }}
           >
-            {ambientTemp.toFixed(1)}
+            {ambientTemp === null ? '—' : ambientTemp.toFixed(1)}
             <span
               className="text-base font-medium"
               style={{ color: colors.textSecondary }}
@@ -152,6 +164,14 @@ export const DashboardScreen: React.FC = () => {
               {' '}
               °C
             </span>
+          </p>
+          <p
+            className="text-xs mt-1 m-0"
+            style={{ color: dhtOk ? colors.textSecondary : colors.danger }}
+          >
+            {!dhtOk
+              ? 'Sensor DHT sin lectura'
+              : `Humedad del aire: ${ambientHumidity === null ? '—' : `${ambientHumidity.toFixed(0)} %`}`}
           </p>
         </div>
 
@@ -187,13 +207,38 @@ export const DashboardScreen: React.FC = () => {
               %
             </span>
           </p>
+          <p className="text-xs mt-1 m-0" style={{ color: colors.textSecondary }}>
+            Sustrato · ambas alas
+          </p>
         </div>
       </section>
 
       {/* Gráfica Única con Selector de Ala y Métrica */}
       <TelemetryChart history={history} colors={colors} />
 
-      {/* Panel de Control con Modales de Temporizador, Pausa y Reinicio */}
+      {/* Aviso cuando un comando no pudo enviarse al ESP32 */}
+      {commandError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 border rounded-xl px-3.5 py-3 mb-4"
+          style={{ backgroundColor: `${colors.danger}16`, borderColor: colors.danger }}
+        >
+          <AlertCircle size={20} color={colors.danger} className="shrink-0" />
+          <p className="flex-1 text-[13px] font-semibold leading-[18px] m-0" style={{ color: colors.danger }}>
+            {commandError}
+          </p>
+          <button
+            type="button"
+            onClick={clearCommandError}
+            aria-label="Cerrar aviso"
+            className="p-1 rounded hover:opacity-70"
+          >
+            <X size={18} color={colors.danger} />
+          </button>
+        </div>
+      )}
+
+      {/* Panel de Control con Modales de Temporizador, Umbrales y Fallas */}
       <ControlPanel
         operationMode={operationMode}
         autoEnabled={autoEnabled}
@@ -204,8 +249,9 @@ export const DashboardScreen: React.FC = () => {
         onToggleAutoEnabled={toggleAutoEnabled}
         onTogglePump={togglePump}
         onActivateValveWithTimer={activateValveWithTimer}
-        onResetWingTimer={resetWingTimer}
         onDeactivateValve={deactivateValve}
+        onUpdateThresholds={updateWingThresholds}
+        onClearFault={clearWingFault}
       />
     </main>
   );

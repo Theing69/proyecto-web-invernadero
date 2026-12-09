@@ -19,6 +19,8 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useGreenhouseStore } from '../store/useGreenhouseStore';
 import { PALETTES } from '../theme/palette';
 import { UserProfile } from '../types/auth.types';
+import { DailyClimateSection } from '../components/DailyClimateSection';
+import { ActivityLogSection } from '../components/ActivityLogSection';
 
 export const SettingsScreen: React.FC = () => {
   const { theme, toggleTheme } = useGreenhouseStore();
@@ -88,10 +90,10 @@ export const SettingsScreen: React.FC = () => {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAdmin) return;
-    if (!newFullName.trim() || !newEmail.trim() || newPassword.length < 6) {
+    if (!newFullName.trim() || !newEmail.trim() || newPassword.length < 8) {
       setFeedbackMsg({
         type: 'error',
-        text: 'Completa todos los campos. La contraseña temporal requiere mínimo 6 caracteres.',
+        text: 'Completa todos los campos. La contraseña temporal requiere mínimo 8 caracteres.',
       });
       return;
     }
@@ -282,8 +284,8 @@ export const SettingsScreen: React.FC = () => {
               className="text-[13px] leading-[19px] mt-0.5 m-0"
               style={{ color: colors.textSecondary }}
             >
-              Solo el Administrador del sistema tiene permisos para gestionar
-              cuentas de usuario.
+              Solo el Administrador del sistema puede gestionar cuentas de
+              usuario y consultar el registro de actividad.
             </p>
           </div>
         </div>
@@ -506,6 +508,12 @@ export const SettingsScreen: React.FC = () => {
         )}
       </section>
 
+      {/* Historial climático diario (todos los usuarios) */}
+      <DailyClimateSection colors={colors} />
+
+      {/* Registro de actividad de usuarios (solo Administrador) */}
+      {isAdmin && <ActivityLogSection colors={colors} />}
+
       {/* MODAL 1: AÑADIR NUEVO OPERADOR (SOLO ADMIN) */}
       {showCreateModal && (
         <div
@@ -600,7 +608,7 @@ export const SettingsScreen: React.FC = () => {
                 className="text-[13px] font-semibold"
                 style={{ color: colors.textPrimary }}
               >
-                Contraseña temporal (mín. 6 caracteres)
+                Contraseña temporal (mín. 8 caracteres)
               </label>
               <div
                 className="min-h-12 flex items-center rounded-xl border pl-3.5 pr-1.5"

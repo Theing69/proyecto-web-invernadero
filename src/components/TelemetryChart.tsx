@@ -41,11 +41,10 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   const activeColor = isMoisture ? moistureColor : colors.chartTemp;
 
   const chartData = history.map((pt) => {
+    // Solo existe un sensor de temperatura (ambiente); null = sin lectura del DHT (hueco en la gráfica)
     const value = isMoisture
       ? clampMoisture(isLeft ? pt.leftMoisture : pt.rightMoisture)
-      : isLeft
-      ? pt.leftTemp
-      : pt.rightTemp;
+      : pt.ambientTemp;
     return {
       timestamp: pt.timestamp,
       value,
@@ -156,7 +155,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
             className="text-lg font-bold leading-6 m-0"
             style={{ color: colors.textPrimary }}
           >
-            {wingLabel}
+            {isMoisture ? wingLabel : 'Temperatura ambiente'}
           </h2>
         </div>
 
@@ -294,7 +293,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                         : `${num.toFixed(1)} °C`,
                       isMoisture
                         ? `Humedad ${wingLabel}`
-                        : `Temperatura ${wingLabel}`,
+                        : 'Temperatura ambiente',
                     ];
                   }}
                 />

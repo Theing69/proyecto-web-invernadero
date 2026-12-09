@@ -9,6 +9,7 @@ import { DashboardScreen } from './screens/DashboardScreen';
 import { MapScreen } from './screens/MapScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { HamburgerMenu } from './components/HamburgerMenu';
+import { useMqttGreenhouse } from './hooks/useMqttGreenhouse';
 
 export default function App() {
   const { theme } = useGreenhouseStore();
@@ -18,6 +19,9 @@ export default function App() {
   useEffect(() => {
     initializeAuth();
   }, [initializeAuth]);
+
+  // Conexión MQTT única mientras haya sesión: no se corta al cambiar de pantalla
+  useMqttGreenhouse(Boolean(session));
 
   useEffect(() => {
     document.body.style.backgroundColor = colors.background;

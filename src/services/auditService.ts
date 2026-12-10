@@ -3,6 +3,14 @@
 import { supabase } from '../lib/supabase';
 import { CLIENT_SOURCE } from '../config/platform';
 
+export type SensorKey = 'dht11' | 'soil_left' | 'soil_right';
+
+export const SENSOR_LABELS: Record<SensorKey, string> = {
+  dht11: 'Sensor DHT11 (Temperatura/Humedad Ambiental)',
+  soil_left: 'Sensor de Humedad de Suelo - Ala Izquierda',
+  soil_right: 'Sensor de Humedad de Suelo - Ala Derecha',
+};
+
 export type AuditAction =
   | 'LOGIN'
   | 'LOGOUT'
@@ -15,13 +23,15 @@ export type AuditAction =
   | 'PUMP_OFF'
   | 'THRESHOLDS_UPDATE'
   | 'FAULT_RESET'
+  | 'SENSOR_FAULT'
+  | 'SENSOR_RECOVERED'
   | 'USER_CREATE'
   | 'USER_UPDATE'
   | 'USER_SUSPEND'
   | 'USER_REACTIVATE'
   | 'USER_DELETE';
 
-export type AuditCategory = 'session' | 'irrigation' | 'config' | 'users';
+export type AuditCategory = 'session' | 'irrigation' | 'sensors' | 'config' | 'users';
 
 export interface AuditEntry {
   id: number;
@@ -39,6 +49,10 @@ export const AUDIT_CATEGORIES: Record<AuditCategory, { label: string; actions: A
   irrigation: {
     label: 'Riego',
     actions: ['MODE_CHANGE', 'AUTO_ENABLE', 'AUTO_DISABLE', 'VALVE_ARM', 'VALVE_CLOSE', 'PUMP_ON', 'PUMP_OFF'],
+  },
+  sensors: {
+    label: 'Sensores',
+    actions: ['SENSOR_FAULT', 'SENSOR_RECOVERED'],
   },
   config: { label: 'Configuración', actions: ['THRESHOLDS_UPDATE', 'FAULT_RESET'] },
   users: {
@@ -61,6 +75,47 @@ export function logAction(action: AuditAction, details: Record<string, unknown> 
     .then(({ error }) => {
       if (error) console.warn('[Auditoría] No se pudo registrar la acción:', error.message);
     });
+}
+
+const pendingSensorTimers = new Map<SensorKey, ReturnType<typeof setTimeout>>();
+
+/**
+ * Respaldo desde la sesión web para registrar cambios de estado de sensores.
+ * Espera 3.5 s antes de invocar `log_action` para darle prioridad al registro
+ * directo del ESP32-S3; la función SQL deduplica durante 45 s para evitar duplicados.
+ */
+export function scheduleBackupSensorEvent(
+  sensor: SensorKey,
+  isError: boolean,
+  extraDetails: Record<string, unknown> = {},
+  onLogged?: () => void
+): void {
+  const existing = pendingSensorTimers.get(sensor);
+  if (existing) clearTimeout(existing);
+
+  const timer = setTimeout(() => {
+    pendingSensorTimers.delete(sensor);
+    const action: AuditAction = isError ? 'SENSOR_FAULT' : 'SENSOR_RECOVERED';
+    void supabase
+      .rpc('log_action', {
+        p_action: action,
+        p_details: {
+          sensor,
+          sensor_name: SENSOR_LABELS[sensor],
+          ...extraDetails,
+        },
+        p_source: CLIENT_SOURCE,
+      })
+      .then(({ error }) => {
+        if (error) {
+          console.warn('[Auditoría] Respaldo de evento de sensor falló:', error.message);
+        } else {
+          onLogged?.();
+        }
+      });
+  }, 3500);
+
+  pendingSensorTimers.set(sensor, timer);
 }
 
 export async function fetchAuditLog(options: {
@@ -95,6 +150,16 @@ const formatDuration = (totalSeconds: unknown): string => {
   return [h, m, sec].map((v) => v.toString().padStart(2, '0')).join(':');
 };
 
+const sensorName = (sensor: unknown, fallbackName?: unknown): string => {
+  if (typeof sensor === 'string' && sensor in SENSOR_LABELS) {
+    return SENSOR_LABELS[sensor as SensorKey];
+  }
+  if (typeof fallbackName === 'string' && fallbackName.trim().length > 0) {
+    return fallbackName;
+  }
+  return 'Sensor del invernadero';
+};
+
 /** Convierte un registro en una frase legible en español */
 export function describeAuditEntry(entry: AuditEntry): string {
   const d = entry.details || {};
@@ -123,6 +188,10 @@ export function describeAuditEntry(entry: AuditEntry): string {
     }
     case 'FAULT_RESET':
       return `Rearmó la falla de riego de ${wingName(d.wing)}`;
+    case 'SENSOR_FAULT':
+      return `Fallo o desconexión: ${sensorName(d.sensor, d.sensor_name)}`;
+    case 'SENSOR_RECOVERED':
+      return `Sensor restablecido: ${sensorName(d.sensor, d.sensor_name)}`;
     case 'USER_CREATE':
       return `Añadió al usuario ${d.target_name ?? ''} (${d.target_email ?? ''})`;
     case 'USER_UPDATE':

@@ -8,11 +8,14 @@ import {
   Droplet,
   SlidersHorizontal,
   UserCog,
+  AlertTriangle,
+  CheckCircle2,
   Info,
   Loader2,
   LucideIcon,
 } from 'lucide-react';
 import { ThemeColors } from '../types/iot.types';
+import { useGreenhouseStore } from '../store/useGreenhouseStore';
 import {
   AUDIT_CATEGORIES,
   AuditCategory,
@@ -28,13 +31,20 @@ const PAGE_SIZE = 30;
 const CATEGORY_ICONS: Record<AuditCategory, LucideIcon> = {
   session: LogIn,
   irrigation: Droplet,
+  sensors: AlertTriangle,
   config: SlidersHorizontal,
   users: UserCog,
 };
 
-const SOURCE_LABELS: Record<string, string> = { app: 'App', web: 'Web', server: 'Servidor' };
+const SOURCE_LABELS: Record<string, string> = {
+  app: 'App',
+  web: 'Web',
+  server: 'Servidor',
+  esp32: 'ESP32-S3',
+};
 
 export const ActivityLogSection: React.FC<{ colors: ThemeColors }> = ({ colors }) => {
+  const sensorEventVersion = useGreenhouseStore((s) => s.sensorEventVersion);
   const [category, setCategory] = useState<AuditCategory | 'all'>('all');
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +63,7 @@ export const ActivityLogSection: React.FC<{ colors: ThemeColors }> = ({ colors }
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, sensorEventVersion]);
 
   const loadMore = async () => {
     const last = entries[entries.length - 1];
@@ -93,7 +103,7 @@ export const ActivityLogSection: React.FC<{ colors: ThemeColors }> = ({ colors }
             </span>
           </div>
           <p className="text-[13px] leading-[18px] mt-1 m-0" style={{ color: colors.textSecondary }}>
-            Todos los movimientos de los usuarios: riego, bomba, modos, umbrales y cuentas.
+            Movimientos de los usuarios y alertas de sensores (fallos, desconexiones y restablecimientos).
           </p>
         </div>
         <button
@@ -146,26 +156,78 @@ export const ActivityLogSection: React.FC<{ colors: ThemeColors }> = ({ colors }
         <ul className="flex flex-col gap-2.5 list-none p-0 m-0">
           {entries.map((e) => {
             const cat = categoryOfAction(e.action);
-            const Icon = cat ? CATEGORY_ICONS[cat] : Info;
+            const isSensorFault = e.action === 'SENSOR_FAULT';
+            const isSensorRecovered = e.action === 'SENSOR_RECOVERED';
+            const Icon = isSensorRecovered
+              ? CheckCircle2
+              : cat
+              ? CATEGORY_ICONS[cat]
+              : Info;
+            const accentColor = isSensorFault
+              ? colors.danger
+              : isSensorRecovered
+              ? colors.success
+              : colors.primary;
+            const actorLabel =
+              e.source === 'esp32'
+                ? `${e.user_name || 'Sistema ESP32-S3'}${e.user_email ? ` · ${e.user_email}` : ''}`
+                : `${e.user_name || 'Usuario'} · ${e.user_email || 'sin correo'}`;
+
             return (
               <li
                 key={e.id}
                 className="flex gap-3 rounded-xl border p-3"
-                style={{ backgroundColor: colors.surfaceElevated, borderColor: colors.border }}
+                style={{
+                  backgroundColor: isSensorFault ? `${colors.danger}10` : colors.surfaceElevated,
+                  borderColor: isSensorFault
+                    ? `${colors.danger}70`
+                    : isSensorRecovered
+                    ? `${colors.success}60`
+                    : colors.border,
+                }}
               >
                 <span
                   className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: `${colors.primary}18` }}
+                  style={{ backgroundColor: `${accentColor}18` }}
                   aria-hidden="true"
                 >
-                  <Icon size={17} color={colors.primary} />
+                  <Icon size={17} color={accentColor} />
                 </span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold leading-[19px] m-0" style={{ color: colors.textPrimary }}>
-                    {describeAuditEntry(e)}
-                  </p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p
+                      className="text-sm font-semibold leading-[19px] m-0"
+                      style={{ color: isSensorFault ? colors.danger : colors.textPrimary }}
+                    >
+                      {describeAuditEntry(e)}
+                    </p>
+                    {isSensorFault && (
+                      <span
+                        className="text-[10px] font-bold tracking-wide border rounded-full px-2 py-0.5"
+                        style={{
+                          color: colors.danger,
+                          borderColor: colors.danger,
+                          backgroundColor: `${colors.danger}14`,
+                        }}
+                      >
+                        ALERTA · FALLO
+                      </span>
+                    )}
+                    {isSensorRecovered && (
+                      <span
+                        className="text-[10px] font-bold tracking-wide border rounded-full px-2 py-0.5"
+                        style={{
+                          color: colors.success,
+                          borderColor: colors.success,
+                          backgroundColor: `${colors.success}14`,
+                        }}
+                      >
+                        RESTABLECIDO
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs leading-4 mt-0.5 m-0" style={{ color: colors.textSecondary }}>
-                    {e.user_name || 'Usuario'} · {e.user_email || 'sin correo'}
+                    {actorLabel}
                   </p>
                   <p className="text-xs leading-4 mt-0.5 m-0" style={{ color: colors.textSecondary }}>
                     <time dateTime={e.created_at}>{formatAuditDate(e.created_at)}</time> ·{' '}

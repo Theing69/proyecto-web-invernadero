@@ -41,9 +41,12 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   const activeColor = isMoisture ? moistureColor : colors.chartTemp;
 
   const chartData = history.map((pt) => {
-    // Solo existe un sensor de temperatura (ambiente); null = sin lectura del DHT (hueco en la gráfica)
+    // null = sin lectura válida del sensor (hueco en la gráfica, sin valores engañosos)
+    const rawMoisture = isLeft ? pt.leftMoisture : pt.rightMoisture;
     const value = isMoisture
-      ? clampMoisture(isLeft ? pt.leftMoisture : pt.rightMoisture)
+      ? rawMoisture === null
+        ? null
+        : clampMoisture(rawMoisture)
       : pt.ambientTemp;
     return {
       timestamp: pt.timestamp,
@@ -51,7 +54,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
     };
   });
 
-  const latestReading = chartData[chartData.length - 1]?.value ?? 0;
+  const latestReading = chartData[chartData.length - 1]?.value ?? null;
 
   return (
     <section
@@ -226,7 +229,9 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
         aria-label={`Gráfica de ${
           isMoisture ? 'humedad' : 'temperatura'
         } para ${wingLabel}. Última lectura: ${
-          isMoisture
+          latestReading === null
+            ? 'sin lectura'
+            : isMoisture
             ? `${Math.round(latestReading)}%`
             : `${latestReading.toFixed(1)} °C`
         }.`}
@@ -322,7 +327,9 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                       position="top"
                       offset={10}
                       formatter={(val: unknown) =>
-                        `${Math.round(clampMoisture(Number(val)))}%`
+                        val === null || val === undefined
+                          ? ''
+                          : `${Math.round(clampMoisture(Number(val)))}%`
                       }
                       style={{
                         fill: colors.textPrimary,

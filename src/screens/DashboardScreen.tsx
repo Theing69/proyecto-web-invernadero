@@ -16,7 +16,9 @@ export const DashboardScreen: React.FC = () => {
     pumpActive,
     ambientTemp,
     ambientHumidity,
-    dhtOk,
+    dhtError,
+    leftSensorErr,
+    rightSensorErr,
     brokerConnected,
     brokerError,
     commandError,
@@ -38,8 +40,15 @@ export const DashboardScreen: React.FC = () => {
 
   const colors = PALETTES[theme];
 
-  const avgSoilMoisture =
-    (wings.left.soilMoisture + wings.right.soilMoisture) / 2;
+  const bothSoilErr = leftSensorErr && rightSensorErr;
+  const anySoilErr = leftSensorErr || rightSensorErr;
+  const avgSoilMoisture: number | null = bothSoilErr
+    ? null
+    : leftSensorErr
+    ? wings.right.soilMoisture
+    : rightSensorErr
+    ? wings.left.soilMoisture
+    : (wings.left.soilMoisture + wings.right.soilMoisture) / 2;
 
   return (
     <main className="w-full max-w-5xl mx-auto px-[18px] pt-5 pb-12">
@@ -134,11 +143,13 @@ export const DashboardScreen: React.FC = () => {
         <div
           className="p-4 rounded-2xl border"
           style={{
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
+            backgroundColor: dhtError ? `${colors.danger}12` : colors.surface,
+            borderColor: dhtError ? colors.danger : colors.border,
           }}
           aria-label={
-            ambientTemp === null
+            dhtError
+              ? 'Sensor DHT11 desconectado o con fallo'
+              : ambientTemp === null
               ? 'Temperatura ambiental sin lectura'
               : `Temperatura ambiental: ${ambientTemp.toFixed(1)} grados centígrados`
           }
@@ -146,70 +157,119 @@ export const DashboardScreen: React.FC = () => {
           <div className="flex items-center justify-between">
             <span
               className="text-xs font-medium"
-              style={{ color: colors.textSecondary }}
+              style={{ color: dhtError ? colors.danger : colors.textSecondary }}
             >
               Temp. Ambiental
             </span>
-            <Thermometer size={18} color={colors.chartTemp} />
+            {dhtError ? (
+              <AlertCircle size={18} color={colors.danger} />
+            ) : (
+              <Thermometer size={18} color={colors.chartTemp} />
+            )}
           </div>
-          <p
-            className="text-[26px] font-bold mt-2 m-0 tabular-nums"
-            style={{ color: colors.textPrimary }}
-          >
-            {ambientTemp === null ? '—' : ambientTemp.toFixed(1)}
-            <span
-              className="text-base font-medium"
-              style={{ color: colors.textSecondary }}
-            >
-              {' '}
-              °C
-            </span>
-          </p>
-          <p
-            className="text-xs mt-1 m-0"
-            style={{ color: dhtOk ? colors.textSecondary : colors.danger }}
-          >
-            {!dhtOk
-              ? 'Sensor DHT sin lectura'
-              : `Humedad del aire: ${ambientHumidity === null ? '—' : `${ambientHumidity.toFixed(0)} %`}`}
-          </p>
+          {dhtError ? (
+            <>
+              <p
+                className="text-sm font-bold mt-2.5 m-0 leading-snug"
+                style={{ color: colors.danger }}
+                role="alert"
+              >
+                Sensor desconectado / fallo
+              </p>
+              <p className="text-xs mt-1 m-0" style={{ color: colors.danger }}>
+                DHT11 (Temp. y Humedad)
+              </p>
+            </>
+          ) : (
+            <>
+              <p
+                className="text-[26px] font-bold mt-2 m-0 tabular-nums"
+                style={{ color: colors.textPrimary }}
+              >
+                {ambientTemp === null ? '—' : ambientTemp.toFixed(1)}
+                <span
+                  className="text-base font-medium"
+                  style={{ color: colors.textSecondary }}
+                >
+                  {' '}
+                  °C
+                </span>
+              </p>
+              <p
+                className="text-xs mt-1 m-0"
+                style={{ color: colors.textSecondary }}
+              >
+                {`Humedad del aire: ${ambientHumidity === null ? '—' : `${ambientHumidity.toFixed(0)} %`}`}
+              </p>
+            </>
+          )}
         </div>
 
         <div
           className="p-4 rounded-2xl border"
           style={{
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
+            backgroundColor: bothSoilErr ? `${colors.danger}12` : colors.surface,
+            borderColor: anySoilErr ? colors.danger : colors.border,
           }}
-          aria-label={`Humedad promedio del sustrato: ${avgSoilMoisture.toFixed(
-            1
-          )} por ciento`}
+          aria-label={
+            bothSoilErr
+              ? 'Sensores de humedad de suelo desconectados o con fallo'
+              : `Humedad promedio del sustrato: ${(avgSoilMoisture ?? 0).toFixed(1)} por ciento`
+          }
         >
           <div className="flex items-center justify-between">
             <span
               className="text-xs font-medium"
-              style={{ color: colors.textSecondary }}
+              style={{ color: bothSoilErr ? colors.danger : colors.textSecondary }}
             >
               Humedad Promedio
             </span>
-            <Droplets size={18} color={colors.primary} />
+            {anySoilErr ? (
+              <AlertCircle size={18} color={colors.danger} />
+            ) : (
+              <Droplets size={18} color={colors.primary} />
+            )}
           </div>
-          <p
-            className="text-[26px] font-bold mt-2 m-0 tabular-nums"
-            style={{ color: colors.textPrimary }}
-          >
-            {avgSoilMoisture.toFixed(1)}
-            <span
-              className="text-base font-medium"
-              style={{ color: colors.textSecondary }}
-            >
-              {' '}
-              %
-            </span>
-          </p>
-          <p className="text-xs mt-1 m-0" style={{ color: colors.textSecondary }}>
-            Sustrato · ambas alas
-          </p>
+          {bothSoilErr ? (
+            <>
+              <p
+                className="text-sm font-bold mt-2.5 m-0 leading-snug"
+                style={{ color: colors.danger }}
+                role="alert"
+              >
+                Sensor desconectado / fallo
+              </p>
+              <p className="text-xs mt-1 m-0" style={{ color: colors.danger }}>
+                Ambas alas sin lectura válida
+              </p>
+            </>
+          ) : (
+            <>
+              <p
+                className="text-[26px] font-bold mt-2 m-0 tabular-nums"
+                style={{ color: colors.textPrimary }}
+              >
+                {(avgSoilMoisture ?? 0).toFixed(1)}
+                <span
+                  className="text-base font-medium"
+                  style={{ color: colors.textSecondary }}
+                >
+                  {' '}
+                  %
+                </span>
+              </p>
+              <p
+                className="text-xs mt-1 m-0"
+                style={{ color: anySoilErr ? colors.danger : colors.textSecondary }}
+              >
+                {leftSensorErr
+                  ? 'Sensor desconectado / fallo (Ala Izq.)'
+                  : rightSensorErr
+                  ? 'Sensor desconectado / fallo (Ala Der.)'
+                  : 'Sustrato · ambas alas'}
+              </p>
+            </>
+          )}
         </div>
       </section>
 

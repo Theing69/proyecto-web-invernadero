@@ -13,7 +13,7 @@ import {
   WingState,
 } from '../types/iot.types';
 import { publishMqttCommand } from '../services/mqttService';
-import { AuditAction, logAction } from '../services/auditService';
+import { AuditAction, logAction, scheduleBackupSensorEvent } from '../services/auditService';
 import { persistStorage } from '../config/platform';
 
 const ESP32_OFFLINE_TIMEOUT_MS = 6000; // sin telemetría en 6 s = ESP32 desconectado
@@ -36,6 +36,11 @@ interface GreenhouseState {
   ambientTemp: number | null;
   ambientHumidity: number | null;
   dhtOk: boolean;
+  dhtError: boolean;
+  leftSensorErr: boolean;
+  rightSensorErr: boolean;
+  hasSyncedSensorState: boolean;
+  sensorEventVersion: number;
   wings: Record<WingId, WingState>;
   history: TelemetryHistoryPoint[];
   lastChartUpdateMs: number;
@@ -147,6 +152,11 @@ export const useGreenhouseStore = create<GreenhouseState>()(
         ambientTemp: null,
         ambientHumidity: null,
         dhtOk: true,
+        dhtError: false,
+        leftSensorErr: false,
+        rightSensorErr: false,
+        hasSyncedSensorState: false,
+        sensorEventVersion: 0,
         wings: {
           left: initialWing('left', 'Ala Izquierda'),
           right: initialWing('right', 'Ala Derecha'),
@@ -324,13 +334,68 @@ export const useGreenhouseStore = create<GreenhouseState>()(
             fault: get().wings[wingId].fault,
           }),
 
-        syncFromEsp32: (payload) =>
-          set((state) => {
-            const ambientTemp = toNullableNum(payload?.ambientTemp);
-            const ambientHumidity = toNullableNum(payload?.ambientHumidity);
-            const leftMoisture = toNum(payload?.leftMoisture, state.wings.left.soilMoisture);
-            const rightMoisture = toNum(payload?.rightMoisture, state.wings.right.soilMoisture);
+        syncFromEsp32: (payload) => {
+          const prev = get();
+          const rawAmbientTemp = toNullableNum(payload?.ambientTemp);
+          const rawAmbientHumidity = toNullableNum(payload?.ambientHumidity);
 
+          const nextDhtError =
+            typeof payload?.dhtError === 'boolean'
+              ? payload.dhtError
+              : typeof payload?.dhtOk === 'boolean'
+              ? !payload.dhtOk
+              : rawAmbientTemp === null;
+
+          const nextLeftSensorErr =
+            typeof payload?.leftSensorErr === 'boolean'
+              ? payload.leftSensorErr
+              : typeof payload?.leftSensorOk === 'boolean'
+              ? !payload.leftSensorOk
+              : false;
+
+          const nextRightSensorErr =
+            typeof payload?.rightSensorErr === 'boolean'
+              ? payload.rightSensorErr
+              : typeof payload?.rightSensorOk === 'boolean'
+              ? !payload.rightSensorOk
+              : false;
+
+          const ambientTemp = nextDhtError ? null : rawAmbientTemp;
+          const ambientHumidity = nextDhtError ? null : rawAmbientHumidity;
+          const leftMoisture = nextLeftSensorErr
+            ? 0
+            : toNum(payload?.leftMoisture, prev.wings.left.soilMoisture);
+          const rightMoisture = nextRightSensorErr
+            ? 0
+            : toNum(payload?.rightMoisture, prev.wings.right.soilMoisture);
+
+          // Respaldo de registro de cambios de estado de sensores (flanco false->true o true->false)
+          if (prev.hasSyncedSensorState) {
+            const bumpVersion = () =>
+              set((s) => ({ sensorEventVersion: s.sensorEventVersion + 1 }));
+
+            if (nextDhtError !== prev.dhtError) {
+              scheduleBackupSensorEvent('dht11', nextDhtError, {}, bumpVersion);
+            }
+            if (nextLeftSensorErr !== prev.leftSensorErr) {
+              scheduleBackupSensorEvent(
+                'soil_left',
+                nextLeftSensorErr,
+                payload?.leftRaw !== undefined ? { raw: payload.leftRaw } : {},
+                bumpVersion
+              );
+            }
+            if (nextRightSensorErr !== prev.rightSensorErr) {
+              scheduleBackupSensorEvent(
+                'soil_right',
+                nextRightSensorErr,
+                payload?.rightRaw !== undefined ? { raw: payload.rightRaw } : {},
+                bumpVersion
+              );
+            }
+          }
+
+          set((state) => {
             const nowMs = Date.now();
             let nextHistory = state.history;
             let nextChartMs = state.lastChartUpdateMs;
@@ -341,8 +406,8 @@ export const useGreenhouseStore = create<GreenhouseState>()(
                   timestamp: timeLabel(new Date()),
                   ambientTemp,
                   ambientHumidity,
-                  leftMoisture,
-                  rightMoisture,
+                  leftMoisture: nextLeftSensorErr ? null : leftMoisture,
+                  rightMoisture: nextRightSensorErr ? null : rightMoisture,
                 },
               ];
               nextChartMs = nowMs;
@@ -351,11 +416,12 @@ export const useGreenhouseStore = create<GreenhouseState>()(
             const syncWing = (prefix: 'left' | 'right', w: WingState): WingState => {
               const p = payload as unknown as Record<string, unknown>;
               const valveOpen = Boolean(p[`${prefix}Valve`] ?? w.valveOpen);
+              const sensorErr = prefix === 'left' ? nextLeftSensorErr : nextRightSensorErr;
               return {
                 ...w,
                 soilMoisture: prefix === 'left' ? leftMoisture : rightMoisture,
                 rawAdc: toNullableNum(p[`${prefix}Raw`]),
-                sensorOk: p[`${prefix}SensorOk`] === undefined ? true : Boolean(p[`${prefix}SensorOk`]),
+                sensorOk: !sensorErr,
                 // Firmware 1.x no envía "Armed": su "Valve" significaba "armada"
                 armed: Boolean(p[`${prefix}Armed`] ?? valveOpen),
                 valveOpen,
@@ -379,7 +445,11 @@ export const useGreenhouseStore = create<GreenhouseState>()(
                 typeof payload?.autoEnabled === 'boolean' ? payload.autoEnabled : state.autoEnabled,
               ambientTemp,
               ambientHumidity,
-              dhtOk: payload?.dhtOk === undefined ? ambientTemp !== null : Boolean(payload.dhtOk),
+              dhtOk: !nextDhtError,
+              dhtError: nextDhtError,
+              leftSensorErr: nextLeftSensorErr,
+              rightSensorErr: nextRightSensorErr,
+              hasSyncedSensorState: true,
               pumpActive: Boolean(payload?.pump ?? state.pumpActive),
               history: nextHistory,
               lastChartUpdateMs: nextChartMs,
@@ -388,7 +458,8 @@ export const useGreenhouseStore = create<GreenhouseState>()(
                 right: syncWing('right', state.wings.right),
               },
             };
-          }),
+          });
+        },
       };
     },
     {

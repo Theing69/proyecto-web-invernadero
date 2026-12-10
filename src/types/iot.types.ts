@@ -31,8 +31,8 @@ export interface TelemetryHistoryPoint {
   timestamp: string;
   ambientTemp: number | null;
   ambientHumidity: number | null;
-  leftMoisture: number;
-  rightMoisture: number;
+  leftMoisture: number | null;
+  rightMoisture: number | null;
 }
 
 /** Mensaje de estado publicado por el ESP32 en invernadero/<id>/estado (firmware 2.x) */
@@ -44,6 +44,7 @@ export interface Esp32StatusPayload {
   autoEnabled?: boolean;
   pump: boolean;
   dhtOk?: boolean;
+  dhtError?: boolean;
   ambientTemp: number | null;
   ambientHumidity?: number | null;
   leftMoisture: number;
@@ -52,6 +53,8 @@ export interface Esp32StatusPayload {
   rightRaw?: number;
   leftSensorOk?: boolean;
   rightSensorOk?: boolean;
+  leftSensorErr?: boolean;
+  rightSensorErr?: boolean;
   leftArmed?: boolean;
   rightArmed?: boolean;
   leftValve: boolean;

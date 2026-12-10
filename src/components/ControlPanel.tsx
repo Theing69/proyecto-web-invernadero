@@ -269,39 +269,53 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           <div
             className="p-3.5 rounded-xl border"
             style={{
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.border,
+              backgroundColor: wing.sensorOk ? colors.surfaceElevated : `${colors.danger}12`,
+              borderColor: wing.sensorOk ? colors.border : colors.danger,
             }}
-            aria-label={`Humedad del suelo en ${wing.name}: ${wing.soilMoisture.toFixed(
-              1
-            )} por ciento`}
+            aria-label={
+              wing.sensorOk
+                ? `Humedad del suelo en ${wing.name}: ${wing.soilMoisture.toFixed(1)} por ciento`
+                : `Sensor de humedad en ${wing.name} desconectado o con fallo`
+            }
           >
             <p
               className="text-xs font-medium m-0"
-              style={{ color: colors.textSecondary }}
+              style={{ color: wing.sensorOk ? colors.textSecondary : colors.danger }}
             >
               Humedad del Sustrato
             </p>
-            <p
-              className="text-2xl font-bold mt-1.5 m-0 tabular-nums"
-              style={{ color: colors.textPrimary }}
-            >
-              {wing.soilMoisture.toFixed(1)}
-              <span
-                className="text-sm font-semibold"
-                style={{ color: colors.primary }}
+            {wing.sensorOk ? (
+              <p
+                className="text-2xl font-bold mt-1.5 m-0 tabular-nums"
+                style={{ color: colors.textPrimary }}
               >
-                {' '}
-                %
-              </span>
-            </p>
+                {wing.soilMoisture.toFixed(1)}
+                <span
+                  className="text-sm font-semibold"
+                  style={{ color: colors.primary }}
+                >
+                  {' '}
+                  %
+                </span>
+              </p>
+            ) : (
+              <div className="flex items-center gap-1.5 mt-2" role="alert">
+                <AlertCircle size={16} color={colors.danger} className="shrink-0" />
+                <span
+                  className="text-xs font-bold leading-snug"
+                  style={{ color: colors.danger }}
+                >
+                  Sensor desconectado / fallo
+                </span>
+              </div>
+            )}
           </div>
 
           <div
             className="p-3.5 rounded-xl border"
             style={{
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.border,
+              backgroundColor: wing.sensorOk ? colors.surfaceElevated : `${colors.danger}12`,
+              borderColor: wing.sensorOk ? colors.border : colors.danger,
             }}
             aria-label={`Sensor de ${wing.name}: ${
               wing.sensorOk ? 'funcionando' : 'con falla'
@@ -310,7 +324,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           >
             <p
               className="text-xs font-medium m-0"
-              style={{ color: colors.textSecondary }}
+              style={{ color: wing.sensorOk ? colors.textSecondary : colors.danger }}
             >
               Sensor (ADC crudo)
             </p>
@@ -323,11 +337,25 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 className="text-sm font-semibold"
                 style={{ color: wing.sensorOk ? colors.success : colors.danger }}
               >
-                {wing.sensorOk ? ' OK' : ' FALLA'}
+                {wing.sensorOk ? ' OK' : ' FALLO'}
               </span>
             </p>
           </div>
         </div>
+
+        {/* Aviso de sensor desconectado / fallo visible en cualquier modo */}
+        {!wing.sensorOk && !hasFault && (
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 border rounded-xl p-3"
+            style={{ backgroundColor: `${colors.danger}12`, borderColor: colors.danger }}
+          >
+            <AlertOctagon size={20} color={colors.danger} className="shrink-0" />
+            <p className="flex-1 text-[13px] font-semibold leading-[18px] m-0" style={{ color: colors.danger }}>
+              Sensor desconectado / fallo en {wing.name}. El riego automático de esta ala está bloqueado por seguridad.
+            </p>
+          </div>
+        )}
 
         {/* Aviso de falla en modo automático con botón de rearme */}
         {hasFault && (
